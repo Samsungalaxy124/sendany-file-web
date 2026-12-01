@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SendAny File — Download</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, sans-serif; }
+    body { margin: 0; background: #0f172a; color: #f8fafc; padding: 18px; }
+    .card { max-width: 440px; margin: 24px auto; background: #1e293b; border-radius: 14px; padding: 20px; }
+    h2 { margin: 0 0 6px; font-size: 20px; }
+    p { margin: 0 0 16px; color: #94a3b8; font-size: 13px; }
+    input[type="tel"] {
+      width: 100%; padding: 12px; border-radius: 10px;
+      border: 1px solid #475569; background: #0f172a; color: #fff;
+      margin-bottom: 12px; letter-spacing: 6px; text-align: center;
+      font-size: 20px; font-weight: 700;
+    }
+    .btn {
+      width: 100%; padding: 12px; border: 0; border-radius: 10px;
+      background: #2563eb; color: #fff; font-weight: 700; font-size: 15px;
+    }
+    .box {
+      margin-top: 14px; padding: 12px; border-radius: 10px;
+      background: #0f172a; font-size: 13px; word-break: break-word;
+    }
+    .dl-link {
+      display: inline-block; margin-top: 10px; padding: 10px 14px;
+      border-radius: 8px; background: #16a34a; color: #fff;
+      text-decoration: none; font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>SendAny File</h2>
+    <p>6-digit code daalein aur file download karein</p>
+
+    <input type="tel" id="codeInput" maxlength="6" placeholder="000000" />
+    <button class="btn" onclick="downloadByCode()">File Download Karein</button>
+    <div id="statusBox" class="box">6-digit code daalein</div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://qkokcixgmdiunwoxcuhl.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_fhmkoD76GrBjWXLrGkTOlQ_q8p1RxZG";
+    const TABLE = "share_codes";
+
+    window.addEventListener("DOMContentLoaded", () => {
+      const qCode = new URLSearchParams(location.search).get("code");
+      if (qCode && /^\d{6}$/.test(qCode)) {
+        document.getElementById("codeInput").value = qCode;
+      }
+    });
+
+    async function downloadByCode() {
+      const code = document.getElementById("codeInput").value.trim();
+      const box = document.getElementById("statusBox");
+
+      if (!/^\d{6}$/.test(code)) {
+        box.textContent = "Sahi 6-digit number code daalein.";
+        return;
+      }
+
+      box.textContent = "Code check ho raha hai...";
+
+      try {
+        const queryUrl = `${SUPABASE_URL}/rest/v1/${TABLE}?code=eq.${code}&select=file_name,file_url,expires_at&order=created_at.desc&limit=1`;
+        const res = await fetch(queryUrl, {
+          headers: {
+            "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
+            "apikey": SUPABASE_ANON_KEY
+          }
+        });
+        if (!res.ok) throw new Error(`Lookup failed (${res.status})`);
+
+        const rows = await res.json();
+        if (!Array.isArray(rows) || rows.length === 0) {
+          box.textContent = "Galat code hai ya file nahi mili.";
+          return;
+        }
+
+        const row = rows[0];
+        if (row.expires_at && new Date(row.expires_at).getTime() < Date.now()) {
+          box.textContent = "Ye code expire ho chuka hai.";
+          return;
+        }
+
+        const checkRes = await fetch(row.file_url, { method: "HEAD" });
+        if (!checkRes.ok) {
+          box.textContent = "Ye file delete ho chuki hai ya ab available nahi hai.";
+          return;
+        }
+
+        const fileName = row.file_name || "file";
+        const dlUrl = `${row.file_url}?download=${encodeURIComponent(fileName)}`;
+
+        box.innerHTML = `
+          <div>File taiyar hai: <b>${fileName}</b></div>
+          <a class="dl-link" href="${dlUrl}" download="${fileName}">Download File</a>
+        `;
+
+        const a = document.createElement("a");
+        a.href = dlUrl;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      } catch (err) {
+        box.textContent = "Error: " + err.message;
+      }
+    }
+  </script>
+</body>
+</html>
